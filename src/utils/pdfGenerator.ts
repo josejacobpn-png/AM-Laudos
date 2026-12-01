@@ -210,7 +210,7 @@ export function generateLaudoPdf(exam: Exam, report: Report): jsPDF {
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
-  doc.text(`Médico(a) Cardiologista  |  CRM: ${report.doctorCrm}-${report.doctorUf}${report.doctorRqe ? `  |  RQE: ${report.doctorRqe}` : ''}`, margin + 34, sigBoxY + 13);
+  doc.text(`Médico(a) Cardiologista  |  CRM: ${report.doctorCrm}-${report.doctorUf}`, margin + 34, sigBoxY + 13);
   doc.text(`Assinatura Digital: ${sig?.certificateAuthority || 'Certificado Digital Padrão CFM'} - PAdES`, margin + 34, sigBoxY + 17.5);
   doc.text(`Carimbo do Tempo: ${formatDateTimeBR(sig?.signedAt || report.createdAt)} (Horário Oficial de Brasília)`, margin + 34, sigBoxY + 22);
 

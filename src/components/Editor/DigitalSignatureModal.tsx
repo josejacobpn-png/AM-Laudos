@@ -145,7 +145,7 @@ export const DigitalSignatureModal: React.FC<DigitalSignatureModalProps> = ({
               <Award className="text-primary" size={28} />
               <div className="doctor-cred-text">
                 <h4>{formatDoctorDisplayName(doctorName)}</h4>
-                <p>Médico(a) Cardiologista • CRM {doctorCrm}-{doctorUf}{doctorRqe ? ` • RQE ${doctorRqe}` : ''}</p>
+                <p>Médico(a) Cardiologista • CRM {doctorCrm}-{doctorUf}</p>
                 <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.2rem' }}>
                   Usuário Laudista: <strong>{doctorEmail}</strong>
                 </div>
@@ -262,7 +262,7 @@ export const DigitalSignatureModal: React.FC<DigitalSignatureModalProps> = ({
                 <div className="stamp-icp-header">AM LAUDOS • ASSINATURA ELETRÔNICA AUTÊNTICA</div>
                 <div className="stamp-body">
                   <strong>{formatDoctorDisplayName(signedData?.doctorName)}</strong>
-                  <span>CRM {signedData?.crm}-{signedData?.uf}{signedData?.rqe ? ` • RQE ${signedData.rqe}` : ''}</span>
+                  <span>CRM {signedData?.crm}-{signedData?.uf}</span>
                   <small>Assinado em: {formatDateTimeBR(signedData?.signedAt)}</small>
                   <small style={{ marginTop: '0.2rem', color: '#047857', fontWeight: 600 }}>
                     Autenticado via senha de usuário ({doctorEmail})

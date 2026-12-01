@@ -162,7 +162,7 @@ export const PublicValidator: React.FC<PublicValidatorProps> = ({
                   </div>
                   <div className="box-item">
                     <span className="box-lbl">Registro Profissional:</span>
-                    <span className="box-val">CRM {searchedExam.report.doctorCrm}-{searchedExam.report.doctorUf} • RQE {searchedExam.report.doctorRqe || '18492'}</span>
+                    <span className="box-val">CRM {searchedExam.report.doctorCrm}-{searchedExam.report.doctorUf}</span>
                   </div>
                   <div className="box-item">
                     <span className="box-lbl">Autoridade Certificadora:</span>

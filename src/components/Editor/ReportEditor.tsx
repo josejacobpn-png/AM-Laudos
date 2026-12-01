@@ -66,7 +66,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({
   const doctorName = formatDoctorDisplayName(rawDocName);
   const doctorCrm = (currentUser?.role === 'MEDICO_LAUDISTA' && currentUser.crm) ? currentUser.crm : '112.540';
   const doctorUf = (currentUser?.role === 'MEDICO_LAUDISTA' && currentUser.uf) ? currentUser.uf : 'SP';
-  const doctorRqe = (currentUser?.role === 'MEDICO_LAUDISTA' && currentUser.rqe) ? currentUser.rqe : '24910';
+  const doctorRqe = (currentUser?.role === 'MEDICO_LAUDISTA' && currentUser.rqe) ? currentUser.rqe : undefined;
 
   const [isSignModalOpen, setIsSignModalOpen] = useState(false);
   const [draftSavedToast, setDraftSavedToast] = useState(false);

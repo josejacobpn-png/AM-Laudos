@@ -230,7 +230,7 @@ export const ReportViewModal: React.FC<ReportViewModalProps> = ({
 
               <div className="sig-meta-content">
                 <h4>{formatDoctorDisplayName(report.doctorName)}</h4>
-                <p>Médico(a) Cardiologista • CRM: <strong>{report.doctorCrm}-{report.doctorUf}</strong>{report.doctorRqe ? ` • RQE: ${report.doctorRqe}` : ''}</p>
+                <p>Médico(a) Cardiologista • CRM: <strong>{report.doctorCrm}-{report.doctorUf}</strong></p>
                 <p>Assinatura Digital: <strong>{sig?.certificateAuthority || 'Certificado Digital Padrão CFM'}</strong></p>
                 <p>Carimbo do Tempo: <strong>{formatDateTimeBR(sig?.signedAt || report.createdAt)}</strong> (Horário de Brasília)</p>
 
