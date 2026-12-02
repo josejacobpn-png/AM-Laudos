@@ -13,7 +13,7 @@ import { ExamUploadModal } from './components/ClinicPortal/ExamUploadModal';
 import { ReportViewModal } from './components/ReportViewModal';
 import { formatDoctorDisplayName } from './utils/cryptoSim';
 import { supabase, isSupabaseConfigured } from './services/supabase';
-import { fetchExamsFromSupabase, saveExamToSupabase, saveReportToSupabase } from './services/examService';
+import { fetchExamsFromSupabase, saveExamToSupabase, saveReportToSupabase, deleteExamFromSupabase } from './services/examService';
 import './App.css';
 
 function MainAppContent() {
@@ -352,6 +352,28 @@ function MainAppContent() {
     setDoctors(prev => prev.filter(d => d.id !== doctorId));
   };
 
+  // Handler de exclusão de exame/laudo (EXCLUSIVO para perfil ADMIN)
+  const handleDeleteExam = async (examId: string): Promise<{ success: boolean; error?: string }> => {
+    if (role !== 'ADMIN') {
+      return { success: false, error: 'Acesso negado: apenas o Administrador pode excluir laudos.' };
+    }
+
+    const result = await deleteExamFromSupabase(examId);
+    if (!result.success) {
+      return result;
+    }
+
+    setExams(prev => prev.filter(e => e.id !== examId));
+    if (viewingReportExam?.id === examId) {
+      setViewingReportExam(null);
+    }
+    if (selectedExamToReport?.id === examId) {
+      setSelectedExamToReport(null);
+    }
+    loadExams();
+    return { success: true };
+  };
+
   // Abrir editor para laudar (Apenas Médicos ou Admin)
   const handleSelectExamToReport = (exam: Exam) => {
     if (role !== 'MEDICO_LAUDISTA' && role !== 'ADMIN') return; // Bloqueio estrito: Clínicas não laudam exames
@@ -488,6 +510,7 @@ function MainAppContent() {
                 onAddDoctor={handleAddDoctor}
                 onUpdateDoctor={handleUpdateDoctor}
                 onDeleteDoctor={handleDeleteDoctor}
+                onDeleteExam={handleDeleteExam}
                 onViewReport={handleViewReport}
               />
             )}

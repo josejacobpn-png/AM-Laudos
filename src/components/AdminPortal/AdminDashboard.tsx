@@ -20,6 +20,7 @@ import type { Clinic, Exam, UserProfile } from '../../types';
 import { DEMO_USERS } from '../../data/mockUsers';
 import { formatDateTimeBR, formatDoctorDisplayName } from '../../utils/cryptoSim';
 import { supabase, isSupabaseConfigured, createIsolatedAuthClient } from '../../services/supabase';
+import { useAuth } from '../../context/AuthContext';
 
 export const BRAZILIAN_UFS = [
   { sigla: 'AC', nome: 'Acre (AC)' },
@@ -61,6 +62,7 @@ interface AdminDashboardProps {
   onAddDoctor?: (newDoctor: UserProfile) => void;
   onUpdateDoctor?: (updatedDoctor: UserProfile) => void;
   onDeleteDoctor?: (doctorId: string) => void;
+  onDeleteExam?: (examId: string) => Promise<{ success: boolean; error?: string }>;
   onViewReport: (exam: Exam) => void;
 }
 
@@ -74,8 +76,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onAddDoctor,
   onUpdateDoctor,
   onDeleteDoctor,
+  onDeleteExam,
   onViewReport
 }) => {
+  const { role } = useAuth();
+  const isAdminUser = role === 'ADMIN';
   const [activeTab, setActiveTab] = useState<'clinicas' | 'medicos' | 'auditoria' | 'exames_geral'>('clinicas');
   const [searchTerm, setSearchTerm] = useState('');
   const [isNewClinicModalOpen, setIsNewClinicModalOpen] = useState(false);
@@ -228,7 +233,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Estados para modal de confirmação / bloqueio de exclusão
   const [deleteModalData, setDeleteModalData] = useState<{
     isOpen: boolean;
-    type: 'CLINICA' | 'MEDICO';
+    type: 'CLINICA' | 'MEDICO' | 'EXAME';
     id: string;
     name: string;
     detail: string;
@@ -245,6 +250,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     canDelete: false
   });
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Métricas
   const totalClinics = clinics.length;
@@ -863,11 +869,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   };
 
+  // Solicitar exclusão de exame / laudo (EXCLUSIVO ADMINISTRADOR)
+  const handleRequestDeleteExam = (exam: Exam) => {
+    if (!isAdminUser) return;
+    setDeleteError('');
+    setDeleteModalData({
+      isOpen: true,
+      type: 'EXAME',
+      id: exam.id,
+      name: exam.patient.name,
+      detail: `Protocolo ${exam.protocolNumber} • ${exam.clinicName} • ${exam.status === 'LAUDADO' ? 'Laudo Emitido' : exam.status}`,
+      linkedCount: 0,
+      canDelete: true
+    });
+  };
+
   // Executar exclusão definitiva (quando canDelete === true)
   const handleConfirmDelete = async () => {
     if (!deleteModalData.canDelete || !deleteModalData.id) return;
 
     setIsDeleting(true);
+    setDeleteError('');
+
+    if (deleteModalData.type === 'EXAME') {
+      if (!isAdminUser || !onDeleteExam) {
+        setIsDeleting(false);
+        return;
+      }
+
+      const res = await onDeleteExam(deleteModalData.id);
+      setIsDeleting(false);
+      if (!res.success) {
+        setDeleteError(res.error || 'Não foi possível excluir o laudo no banco de dados.');
+        return;
+      }
+      setDeleteModalData(prev => ({ ...prev, isOpen: false }));
+      return;
+    }
 
     if (deleteModalData.type === 'CLINICA') {
       if (isSupabaseConfigured && supabase) {
@@ -1301,38 +1339,58 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {exams.map(e => (
-                  <tr key={e.id}>
-                    <td><code>{e.protocolNumber}</code></td>
-                    <td><strong>{e.patient.name}</strong></td>
-                    <td>{e.clinicName}</td>
-                    <td>
-                      <span className={`badge-priority ${e.priority.toLowerCase()}`}>
-                        {e.priority}
-                      </span>
-                    </td>
-                    <td>
-                      {e.status === 'LAUDADO' ? (
-                        <span className="badge-status-ready">Laudado</span>
-                      ) : (
-                        <span className="badge-status-waiting">{e.status}</span>
-                      )}
-                    </td>
-                    <td>{formatDateTimeBR(e.receivedAt)}</td>
-                    <td>
-                      {e.status === 'LAUDADO' ? (
-                        <button
-                          className="btn-action view"
-                          onClick={() => onViewReport(e)}
-                        >
-                          Ver Laudo
-                        </button>
-                      ) : (
-                        <span style={{ color: '#94a3b8', fontSize: '0.85rem' }}>-</span>
-                      )}
+                {exams.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '2.5rem 1rem', color: '#64748b' }}>
+                      Nenhum exame ou laudo registrado no sistema no momento.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  exams.map(e => (
+                    <tr key={e.id}>
+                      <td><code>{e.protocolNumber}</code></td>
+                      <td><strong>{e.patient.name}</strong></td>
+                      <td>{e.clinicName}</td>
+                      <td>
+                        <span className={`badge-priority ${e.priority.toLowerCase()}`}>
+                          {e.priority}
+                        </span>
+                      </td>
+                      <td>
+                        {e.status === 'LAUDADO' ? (
+                          <span className="badge-status-ready">Laudado</span>
+                        ) : (
+                          <span className="badge-status-waiting">{e.status}</span>
+                        )}
+                      </td>
+                      <td>{formatDateTimeBR(e.receivedAt)}</td>
+                      <td>
+                        <div className="table-actions-cell">
+                          {e.status === 'LAUDADO' && (
+                            <button
+                              type="button"
+                              className="btn-action view"
+                              onClick={() => onViewReport(e)}
+                            >
+                              Ver Laudo
+                            </button>
+                          )}
+                          {isAdminUser && (
+                            <button
+                              type="button"
+                              className="btn-table-delete"
+                              onClick={() => handleRequestDeleteExam(e)}
+                              title="Excluir exame e laudo permanentemente (Apenas Administrador)"
+                            >
+                              <Trash2 size={14} />
+                              <span>Excluir</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -2013,7 +2071,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 )}
                 <h3>
                   {deleteModalData.canDelete
-                    ? `Confirmar Exclusão de ${deleteModalData.type === 'CLINICA' ? 'Clínica' : 'Médico'}`
+                    ? `Confirmar Exclusão de ${
+                        deleteModalData.type === 'CLINICA'
+                          ? 'Clínica'
+                          : deleteModalData.type === 'MEDICO'
+                            ? 'Médico'
+                            : 'Exame / Laudo'
+                      }`
                     : 'Exclusão Não Permitida'}
                 </h3>
               </div>
@@ -2083,12 +2147,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     fontSize: '0.875rem',
                     lineHeight: '1.45'
                   }}>
-                    Tem certeza que deseja excluir permanentemente o cadastro de <strong>{deleteModalData.name}</strong> ({deleteModalData.detail})?
+                    {deleteModalData.type === 'EXAME' ? (
+                      <>
+                        Tem certeza que deseja excluir permanentemente o exame/laudo do paciente <strong>{deleteModalData.name}</strong> ({deleteModalData.detail})?
+                      </>
+                    ) : (
+                      <>
+                        Tem certeza que deseja excluir permanentemente o cadastro de <strong>{deleteModalData.name}</strong> ({deleteModalData.detail})?
+                      </>
+                    )}
                   </div>
 
                   <p style={{ fontSize: '0.825rem', color: '#64748b', margin: 0, lineHeight: '1.4' }}>
-                    Esta unidade/profissional não possui nenhum exame ou laudo associado. Esta ação é definitiva e removerá todos os dados e credenciais de acesso vinculados.
+                    {deleteModalData.type === 'EXAME'
+                      ? 'Esta ação é definitiva e removerá o exame da fila, o parecer/laudo emitido, a assinatura digital e o arquivo do traçado em todos os computadores.'
+                      : 'Esta unidade/profissional não possui nenhum exame ou laudo associado. Esta ação é definitiva e removerá todos os dados e credenciais de acesso vinculados.'}
                   </p>
+
+                  {deleteError && (
+                    <div className="login-error-banner animate-fade-in" style={{ margin: 0 }}>
+                      {deleteError}
+                    </div>
+                  )}
 
                   <div className="modal-footer" style={{ marginTop: '0.5rem', padding: 0 }}>
                     <button

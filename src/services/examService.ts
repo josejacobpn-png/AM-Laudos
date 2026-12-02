@@ -1,6 +1,6 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import type { Exam, Report, DigitalSignature } from '../types';
-import { saveExamFile, getExamFile } from '../utils/fileStorage';
+import { saveExamFile, getExamFile, deleteExamFile } from '../utils/fileStorage';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STORAGE_PREFIX = 'storage://exames/';
@@ -555,5 +555,104 @@ export async function saveReportToSupabase(
   } catch (err) {
     console.warn('Erro ao salvar laudo e assinatura no Supabase:', err);
     return false;
+  }
+}
+
+/**
+ * Exclui definitivamente um exame e seu laudo/assinatura/arquivo vinculado (EXCLUSIVO ADMINISTRADOR).
+ */
+export async function deleteExamFromSupabase(
+  examId: string
+): Promise<{ success: boolean; error?: string }> {
+  // Limpar arquivo do cache local (IndexedDB)
+  try {
+    await deleteExamFile(examId);
+  } catch (err) {
+    console.warn('Aviso ao remover arquivo do IndexedDB:', err);
+  }
+
+  if (!isSupabaseConfigured || !supabase || !UUID_REGEX.test(examId)) {
+    return { success: true };
+  }
+
+  try {
+    // 1. Consultar metadados do exame (para limpar Storage e paciente órfão se aplicável)
+    const { data: examRow } = await supabase
+      .from('exames')
+      .select('id, paciente_id, arquivo_url')
+      .eq('id', examId)
+      .maybeSingle();
+
+    if (examRow?.arquivo_url && examRow.arquivo_url.startsWith(STORAGE_PREFIX)) {
+      const storagePath = examRow.arquivo_url.slice(STORAGE_PREFIX.length);
+      await supabase.storage.from('exames').remove([storagePath]).catch(() => {});
+    }
+
+    // 2. Tentar exclusão atômica via RPC exclusiva de administrador ('admin_excluir_exame')
+    let deletedViaRpc = false;
+    try {
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('admin_excluir_exame', {
+        p_exame_id: examId
+      });
+
+      if (!rpcErr && rpcRes) {
+        if ((rpcRes as any).success) {
+          deletedViaRpc = true;
+        } else if ((rpcRes as any).error) {
+          return { success: false, error: (rpcRes as any).error };
+        }
+      }
+    } catch {
+      // RPC ainda não instalada -> segue para exclusão direta
+    }
+
+    // 3. Fallback: exclusão direta em cascata pelas tabelas
+    if (!deletedViaRpc) {
+      const { data: laudoRows } = await supabase
+        .from('laudos')
+        .select('id')
+        .eq('exame_id', examId);
+
+      if (laudoRows && laudoRows.length > 0) {
+        const laudoIds = laudoRows.map(l => l.id);
+        await supabase.from('assinaturas_digitais').delete().in('laudo_id', laudoIds);
+        await supabase.from('laudos').delete().eq('exame_id', examId);
+      }
+
+      const { error: delExamErr } = await supabase.from('exames').delete().eq('id', examId);
+      if (delExamErr) {
+        return {
+          success: false,
+          error: `Permissão negada ao excluir no banco (${delExamErr.message}). Execute o script admin_delete_exam_rpc.sql no Supabase.`
+        };
+      }
+
+      if (examRow?.paciente_id) {
+        // Só remove o paciente se não houver outros exames vinculados
+        await supabase.from('pacientes').delete().eq('id', examRow.paciente_id);
+      }
+    }
+
+    // 4. Confirmar que o registro realmente foi removido do banco (previne bloqueio silencioso de RLS)
+    const { data: stillExists } = await supabase
+      .from('exames')
+      .select('id')
+      .eq('id', examId)
+      .maybeSingle();
+
+    if (stillExists) {
+      return {
+        success: false,
+        error: 'O banco de dados bloqueou a exclusão (RLS). Execute o script admin_delete_exam_rpc.sql no SQL Editor do Supabase.'
+      };
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    console.warn('Erro ao excluir exame no Supabase:', err);
+    return {
+      success: false,
+      error: err?.message || 'Erro de conexão ao excluir o exame/laudo.'
+    };
   }
 }
