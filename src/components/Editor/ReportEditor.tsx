@@ -67,6 +67,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({
   const doctorCrm = (currentUser?.role === 'MEDICO_LAUDISTA' && currentUser.crm) ? currentUser.crm : '112.540';
   const doctorUf = (currentUser?.role === 'MEDICO_LAUDISTA' && currentUser.uf) ? currentUser.uf : 'SP';
   const doctorRqe = (currentUser?.role === 'MEDICO_LAUDISTA' && currentUser.rqe) ? currentUser.rqe : undefined;
+  const doctorSpecialty = (currentUser?.role === 'MEDICO_LAUDISTA' && currentUser.specialty) ? currentUser.specialty : 'Cardiologia Clínica';
 
   const [isSignModalOpen, setIsSignModalOpen] = useState(false);
   const [draftSavedToast, setDraftSavedToast] = useState(false);
@@ -93,6 +94,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({
       doctorCrm,
       doctorUf,
       doctorRqe,
+      doctorSpecialty,
       rhythm,
       heartRate: Number(heartRate),
       prInterval,
@@ -114,6 +116,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({
     doctorCrm,
     doctorUf,
     doctorRqe,
+    doctorSpecialty,
     rhythm,
     heartRate: heartRate === '' ? undefined : Number(heartRate),
     prInterval,

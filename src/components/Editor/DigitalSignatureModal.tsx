@@ -11,7 +11,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import type { Exam, Report, DigitalSignature } from '../../types';
-import { calculateSha256, formatDateTimeBR, formatDoctorDisplayName } from '../../utils/cryptoSim';
+import { calculateSha256, formatDateTimeBR, formatDoctorDisplayName, formatDoctorSpecialtyTitle } from '../../utils/cryptoSim';
 import { useAuth } from '../../context/AuthContext';
 import { isSupabaseConfigured, createIsolatedAuthClient } from '../../services/supabase';
 
@@ -54,6 +54,9 @@ export const DigitalSignatureModal: React.FC<DigitalSignatureModalProps> = ({
   const doctorRqe = (currentUser?.role === 'MEDICO_LAUDISTA' && currentUser.rqe)
     ? currentUser.rqe
     : reportDraft.doctorRqe;
+  const doctorSpecialty = (currentUser?.role === 'MEDICO_LAUDISTA' && currentUser.specialty)
+    ? currentUser.specialty
+    : reportDraft.doctorSpecialty;
   const doctorEmail = currentUser?.email || 'medico@amlaudos.com.br';
 
   const handleSign = async (e: React.FormEvent) => {
@@ -145,7 +148,7 @@ export const DigitalSignatureModal: React.FC<DigitalSignatureModalProps> = ({
               <Award className="text-primary" size={28} />
               <div className="doctor-cred-text">
                 <h4>{formatDoctorDisplayName(doctorName)}</h4>
-                <p>Médico(a) Cardiologista • CRM {doctorCrm}-{doctorUf}</p>
+                <p>{formatDoctorSpecialtyTitle(doctorSpecialty)} • CRM {doctorCrm}-{doctorUf}</p>
                 <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.2rem' }}>
                   Usuário Laudista: <strong>{doctorEmail}</strong>
                 </div>

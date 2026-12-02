@@ -73,3 +73,15 @@ export function formatDoctorDisplayName(rawName?: string): string {
   const prefix = isDra ? 'DRA.' : isDr ? 'DR.' : 'DR(A).';
   return `${prefix} ${cleaned.toUpperCase()}`;
 }
+
+/**
+ * Formata o título de especialidade exibido em laudos, PDFs e assinaturas.
+ */
+export function formatDoctorSpecialtyTitle(specialty?: string): string {
+  if (!specialty) return 'Médico(a) Cardiologista';
+  const normalized = specialty.trim().toLowerCase();
+  if (normalized === 'generalista' || normalized.includes('generalista')) {
+    return 'Médico(a) Generalista';
+  }
+  return 'Médico(a) Cardiologista';
+}

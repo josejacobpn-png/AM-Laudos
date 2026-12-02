@@ -1659,6 +1659,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   >
                     <option value="Cardiologia Clínica e Eletrofisiologia">Cardiologia Clínica e Eletrofisiologia</option>
                     <option value="Cardiologia Clínica">Cardiologia Clínica</option>
+                    <option value="Generalista">Generalista</option>
                     <option value="Eletrocardiografia de Alta Resolução">Eletrocardiografia de Alta Resolução</option>
                     <option value="Ergometria e Métodos Gráficos">Ergometria e Métodos Gráficos</option>
                     <option value="Ecocardiografia e Imagem Cardiovascular">Ecocardiografia e Imagem Cardiovascular</option>
@@ -1969,6 +1970,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 >
                   <option value="Cardiologia Clínica e Eletrofisiologia">Cardiologia Clínica e Eletrofisiologia</option>
                   <option value="Cardiologia Clínica">Cardiologia Clínica</option>
+                  <option value="Generalista">Generalista</option>
                   <option value="Eletrocardiografia de Alta Resolução">Eletrocardiografia de Alta Resolução</option>
                   <option value="Ergometria e Métodos Gráficos">Ergometria e Métodos Gráficos</option>
                   <option value="Ecocardiografia e Imagem Cardiovascular">Ecocardiografia e Imagem Cardiovascular</option>

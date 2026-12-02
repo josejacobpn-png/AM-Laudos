@@ -64,6 +64,7 @@ export interface Report {
   doctorCrm: string;
   doctorUf: string;
   doctorRqe?: string;
+  doctorSpecialty?: string;
   rhythm: string;
   heartRate: number;
   prInterval: string;

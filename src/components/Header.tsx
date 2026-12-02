@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { Exam } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { formatDoctorSpecialtyTitle } from '../utils/cryptoSim';
 import logoImg from '../assets/logo-amlaudos.jpg';
 
 interface HeaderProps {
@@ -156,7 +157,7 @@ export const Header: React.FC<HeaderProps> = ({
                       <strong>{currentUser.name}</strong>
                       <span>{currentUser.email}</span>
                       <div className="user-role-pill">
-                        {isAdmin ? '🛡️ Administrador do Sistema' : isDoctor ? '🩺 Médico Cardiologista Laudista' : '🏥 Posto de Coleta / Clínica'}
+                        {isAdmin ? '🛡️ Administrador do Sistema' : isDoctor ? `🩺 ${formatDoctorSpecialtyTitle(currentUser.specialty)} Laudista` : '🏥 Posto de Coleta / Clínica'}
                       </div>
                     </div>
 
