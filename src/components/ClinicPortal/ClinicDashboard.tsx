@@ -38,6 +38,7 @@ export const ClinicDashboard: React.FC<ClinicDashboardProps> = ({
                           e.patient.cpf.includes(searchTerm);
     if (!matchesSearch) return false;
     if (statusFilter === 'ALL') return true;
+    if (statusFilter === 'PENDENTE') return e.status === 'PENDENTE' || e.status === 'EM_ANALISE';
     return e.status === statusFilter;
   });
 

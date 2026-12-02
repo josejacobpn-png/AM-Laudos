@@ -68,15 +68,14 @@ export function mapRemoteExamToLocal(row: any): Exam {
       };
     }
 
-    const medicoPerfil = Array.isArray(laudoData.perfis) ? laudoData.perfis[0] : laudoData.perfis;
     report = {
       id: laudoData.id,
       examId: row.id,
+      doctorId: laudoData.medico_id,
       doctorName: signature?.doctorName || 'Dr(a). Médico Laudista',
       doctorCrm: signature?.crm || '',
       doctorUf: signature?.uf || 'SP',
       doctorRqe: signature?.rqe,
-      doctorSpecialty: medicoPerfil?.especialidade,
       rhythm: laudoData.ritmo || 'Sinusal',
       heartRate: laudoData.frequencia_cardiaca || 75,
       prInterval: laudoData.intervalo_pr || '160 ms',
@@ -170,6 +169,7 @@ export async function fetchExamsFromSupabase(clinicIdFilter?: string): Promise<E
         ),
         laudos (
           id,
+          medico_id,
           ritmo,
           frequencia_cardiaca,
           eixo_qrs,
@@ -180,9 +180,6 @@ export async function fetchExamsFromSupabase(clinicIdFilter?: string): Promise<E
           conclusao,
           pdf_laudo_url,
           created_at,
-          perfis (
-            especialidade
-          ),
           assinaturas_digitais (
             medico_nome,
             crm,

@@ -60,6 +60,7 @@ export interface DigitalSignature {
 export interface Report {
   id: string;
   examId: string;
+  doctorId?: string;
   doctorName: string;
   doctorCrm: string;
   doctorUf: string;

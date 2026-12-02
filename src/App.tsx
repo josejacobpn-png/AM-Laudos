@@ -293,17 +293,25 @@ function MainAppContent() {
 
   // Handler de criação de novo(s) exame(s) via upload
   const handleExamCreated = async (newExam: Exam | Exam[]) => {
-    if (Array.isArray(newExam)) {
-      setExams(prev => [...newExam, ...prev]);
-      for (const e of newExam) {
-        await saveExamToSupabase(e).catch(err => console.warn('Erro ao sincronizar exame com a nuvem:', err));
+    const list = Array.isArray(newExam) ? newExam : [newExam];
+    setExams(prev => [...list, ...prev]);
+
+    let failedCount = 0;
+    for (const e of list) {
+      const ok = await saveExamToSupabase(e).catch(err => {
+        console.warn('Erro ao sincronizar exame com a nuvem:', err);
+        return false;
+      });
+      if (!ok && isSupabaseConfigured) {
+        failedCount++;
       }
-      loadExams();
-    } else {
-      setExams(prev => [newExam, ...prev]);
-      await saveExamToSupabase(newExam).catch(err => console.warn('Erro ao sincronizar exame com a nuvem:', err));
-      loadExams();
     }
+
+    if (failedCount > 0) {
+      alert(`Atenção: ${failedCount} exame(s) não puderam ser enviados para a nuvem (Supabase). Verifique sua conexão ou tamanho do arquivo e tente enviar novamente.`);
+    }
+
+    loadExams();
   };
 
   // Handler de cadastro de nova clínica pelo Admin
@@ -398,25 +406,43 @@ function MainAppContent() {
       .catch(err => console.warn('Erro ao salvar laudo na nuvem:', err));
   };
 
+  // Enriquecer especialidade do médico a partir dos médicos carregados (evita join com perfis sujeito a RLS)
+  const enrichExamDoctorSpecialty = (exam: Exam): Exam => {
+    if (!exam.report || exam.report.doctorSpecialty) return exam;
+    const matched = doctors.find(
+      d => (exam.report?.doctorId && d.id === exam.report.doctorId) ||
+           (exam.report?.doctorCrm && d.crm && d.crm === exam.report.doctorCrm)
+    );
+    if (!matched?.specialty) return exam;
+    return {
+      ...exam,
+      report: {
+        ...exam.report,
+        doctorSpecialty: matched.specialty
+      }
+    };
+  };
+
   // Download do PDF oficial completo com o traçado original do exame (carregamento dinâmico sob demanda)
   const handleDownloadPdf = async (exam: Exam) => {
-    if (!exam.report) return;
+    const enriched = enrichExamDoctorSpecialty(exam);
+    if (!enriched.report) return;
     const { downloadCompleteLaudoPdf, generateLaudoPdf } = await import('./utils/pdfGenerator');
     try {
-      await downloadCompleteLaudoPdf(exam, exam.report);
+      await downloadCompleteLaudoPdf(enriched, enriched.report);
     } catch (err: any) {
       if (err && (err.name === 'AbortError' || err.code === 20)) {
         return;
       }
       console.warn('Fallback para download padrão jsPDF:', err);
-      const doc = generateLaudoPdf(exam, exam.report);
-      doc.save(`AM_Laudos_${exam.patient.name.replace(/\s+/g, '_')}_${exam.protocolNumber}.pdf`);
+      const doc = generateLaudoPdf(enriched, enriched.report);
+      doc.save(`AM_Laudos_${enriched.patient.name.replace(/\s+/g, '_')}_${enriched.protocolNumber}.pdf`);
     }
   };
 
   // Visualizar laudo
   const handleViewReport = (exam: Exam) => {
-    setViewingReportExam(exam);
+    setViewingReportExam(enrichExamDoctorSpecialty(exam));
   };
 
   // Se o usuário não estiver autenticado, exibe a tela de Login
