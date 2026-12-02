@@ -1,8 +1,12 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import type { Exam, Report, DigitalSignature } from '../types';
-import { saveExamFile } from '../utils/fileStorage';
+import { saveExamFile, getExamFile } from '../utils/fileStorage';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const STORAGE_PREFIX = 'storage://exames/';
+
+// Evita múltiplas requisições simultâneas pelo mesmo arquivo no Supabase
+const inflightFileRequests = new Map<string, Promise<string | null>>();
 
 /**
  * Gera um UUID v4 válido compatível com o PostgreSQL
@@ -19,7 +23,23 @@ export function generateUUID(): string {
 }
 
 /**
- * Converte linhas do Supabase para a interface Exam
+ * Converte Data URL para Blob para upload binário eficiente no Supabase Storage
+ */
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, base64] = dataUrl.split(',');
+  const mimeMatch = header.match(/data:([^;]+);base64/i);
+  const mimeType = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  const binaryStr = atob(base64 || '');
+  const len = binaryStr.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryStr.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
+/**
+ * Converte linhas do Supabase para a interface Exam (sem trafegar o payload pesado do PDF na listagem)
  */
 export function mapRemoteExamToLocal(row: any): Exam {
   const patientData = row.pacientes || {};
@@ -112,13 +132,14 @@ export function mapRemoteExamToLocal(row: any): Exam {
 }
 
 /**
- * Busca todos os exames em tempo real direto do Supabase
+ * Busca metadados dos exames no Supabase SEM trafegar o arquivo PDF/imagem (economia >99% de banda Free Tier).
+ * O arquivo real é baixado sob demanda apenas quando o exame é aberto ou baixado.
  */
-export async function fetchExamsFromSupabase(): Promise<Exam[] | null> {
+export async function fetchExamsFromSupabase(clinicIdFilter?: string): Promise<Exam[] | null> {
   if (!isSupabaseConfigured || !supabase) return null;
 
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from('exames')
       .select(`
         id,
@@ -131,7 +152,6 @@ export async function fetchExamsFromSupabase(): Promise<Exam[] | null> {
         status,
         sla_minutos_total,
         recebido_em,
-        arquivo_url,
         arquivo_nome,
         arquivo_tamanho,
         arquivo_tipo,
@@ -178,7 +198,14 @@ export async function fetchExamsFromSupabase(): Promise<Exam[] | null> {
           )
         )
       `)
-      .order('recebido_em', { ascending: false });
+      .order('recebido_em', { ascending: false })
+      .limit(200);
+
+    if (clinicIdFilter && UUID_REGEX.test(clinicIdFilter)) {
+      query = query.eq('clinica_id', clinicIdFilter);
+    }
+
+    const { data, error } = await query;
 
     if (error) {
       console.warn('Aviso ao carregar exames do Supabase:', error.message);
@@ -196,7 +223,102 @@ export async function fetchExamsFromSupabase(): Promise<Exam[] | null> {
 }
 
 /**
- * Salva novo exame e paciente no Supabase para sincronização em nuvem
+ * Baixa o arquivo (PDF ou Imagem) de UM exame específico sob demanda,
+ * priorizando o cache local no IndexedDB (0 bytes de egresso em aberturas repetidas).
+ */
+export async function fetchExamFileFromSupabase(
+  examId: string,
+  fileName?: string,
+  fileType?: string
+): Promise<string | null> {
+  // 1. Verificar primeiro no cache local (IndexedDB)
+  try {
+    const cached = await getExamFile(examId, fileName);
+    if (cached?.dataUrl && !cached.dataUrl.includes('laudos.amlaudos.com.br')) {
+      return cached.dataUrl;
+    }
+  } catch (err) {
+    console.warn('Aviso ao consultar cache local do exame:', err);
+  }
+
+  if (!isSupabaseConfigured || !supabase || !UUID_REGEX.test(examId)) {
+    return null;
+  }
+
+  // 2. Deduplicar requisições simultâneas pelo mesmo exame
+  const existingPromise = inflightFileRequests.get(examId);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const requestPromise = (async (): Promise<string | null> => {
+    try {
+      const { data, error } = await supabase
+        .from('exames')
+        .select('arquivo_url, arquivo_nome, arquivo_tipo, arquivo_tamanho')
+        .eq('id', examId)
+        .maybeSingle();
+
+      if (error || !data?.arquivo_url) {
+        return null;
+      }
+
+      const rawUrl: string = data.arquivo_url;
+      if (rawUrl.includes('laudos.amlaudos.com.br')) {
+        return null;
+      }
+
+      // Caso A: Arquivo salvo no Supabase Storage (plano recomendado para 1 GB Free)
+      if (rawUrl.startsWith(STORAGE_PREFIX)) {
+        const storagePath = rawUrl.slice(STORAGE_PREFIX.length);
+        const { data: signedData, error: signedErr } = await supabase.storage
+          .from('exames')
+          .createSignedUrl(storagePath, 3600);
+
+        if (!signedErr && signedData?.signedUrl) {
+          return signedData.signedUrl;
+        }
+        return null;
+      }
+
+      // Caso B: Arquivo salvo como Data URL (Base64) no banco -> salvar no cache local IndexedDB
+      if (rawUrl.startsWith('data:')) {
+        try {
+          await saveExamFile(
+            examId,
+            data.arquivo_nome || fileName || 'exame_ecg.pdf',
+            data.arquivo_tipo || fileType || 'PDF',
+            rawUrl,
+            data.arquivo_tamanho
+          );
+        } catch (cacheErr) {
+          console.warn('Aviso ao armazenar arquivo em cache local:', cacheErr);
+        }
+        return rawUrl;
+      }
+
+      // Caso C: URL HTTP/HTTPS externa ou pública válida
+      if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+        return rawUrl;
+      }
+
+      return null;
+    } catch (err) {
+      console.warn('Erro ao buscar arquivo do exame sob demanda:', err);
+      return null;
+    } finally {
+      inflightFileRequests.delete(examId);
+    }
+  })();
+
+  inflightFileRequests.set(examId, requestPromise);
+  return requestPromise;
+}
+
+/**
+ * Salva novo exame e paciente no Supabase para sincronização em nuvem.
+ * Tenta enviar o binário para o Supabase Storage (1 GB Free) e, se o bucket não estiver liberado,
+ * faz fallback transparente para Data URL no banco de dados.
  */
 export async function saveExamToSupabase(exam: Exam): Promise<boolean> {
   if (!isSupabaseConfigured || !supabase) return false;
@@ -218,7 +340,7 @@ export async function saveExamToSupabase(exam: Exam): Promise<boolean> {
       }
     }
 
-    // 2. Salvar arquivo pesado no IndexedDB local para carregamento instantâneo
+    // 2. Salvar arquivo no IndexedDB local e tentar enviar binário para o Supabase Storage
     let remoteArquivoUrl = exam.fileDataUrl || exam.fileUrl || '';
     if (remoteArquivoUrl.includes('laudos.amlaudos.com.br')) {
       remoteArquivoUrl = '';
@@ -230,7 +352,29 @@ export async function saveExamToSupabase(exam: Exam): Promise<boolean> {
       } catch (e) {
         console.warn('Erro ao salvar em IndexedDB local:', e);
       }
-      remoteArquivoUrl = exam.fileDataUrl;
+
+      // Tentar upload para Supabase Storage (economiza espaço dos 500 MB do PostgreSQL Free)
+      try {
+        const blob = dataUrlToBlob(exam.fileDataUrl);
+        const ext = (exam.fileName.split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '') || 'pdf';
+        const storagePath = `${validClinicId || 'geral'}/${examId}.${ext}`;
+
+        const { error: uploadErr } = await supabase.storage
+          .from('exames')
+          .upload(storagePath, blob, {
+            contentType: blob.type || 'application/pdf',
+            upsert: true
+          });
+
+        if (!uploadErr) {
+          remoteArquivoUrl = `${STORAGE_PREFIX}${storagePath}`;
+        } else {
+          // Fallback transparente para Data URL caso o bucket Storage ainda não tenha política liberada
+          remoteArquivoUrl = exam.fileDataUrl;
+        }
+      } catch {
+        remoteArquivoUrl = exam.fileDataUrl;
+      }
     }
 
     // 3. Tentar via RPC seguro 'salvar_exame_completo' (atômico e com privilégios de banco)

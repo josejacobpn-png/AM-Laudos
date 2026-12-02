@@ -370,12 +370,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role,
       crm: role === 'MEDICO_LAUDISTA' ? '145.220' : undefined,
       uf: role === 'MEDICO_LAUDISTA' ? 'SP' : undefined,
-      rqe: role === 'MEDICO_LAUDISTA' ? '19402' : undefined,
       clinicName: role === 'TECNICO_CLINICA' ? clinicName : undefined
     };
-
-    setCurrentUser(newUser);
-    return { success: true };
 
     setCurrentUser(newUser);
     return { success: true };

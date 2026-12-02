@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib';
 import type { Exam, Report } from '../types';
 import { formatDateTimeBR, formatDoctorDisplayName, formatDoctorSpecialtyTitle } from './cryptoSim';
 import { getExamFile } from './fileStorage';
+import { fetchExamFileFromSupabase } from '../services/examService';
 
 function dataUrlToUint8Array(dataUrl: string): Uint8Array {
   const commaIdx = dataUrl.indexOf(',');
@@ -240,7 +241,7 @@ export async function generateCompleteLaudoPdfBytes(exam: Exam, report: Report):
   const laudoJsDoc = generateLaudoPdf(exam, report);
   const laudoArrayBuffer = laudoJsDoc.output('arraybuffer');
 
-  // 2. Tenta recuperar o traçado do exame (IndexedDB ou memória)
+  // 2. Tenta recuperar o traçado do exame (memória -> IndexedDB -> Supabase sob demanda)
   let initialUrl = exam.fileDataUrl || exam.fileUrl;
   if (initialUrl && initialUrl.includes('laudos.amlaudos.com.br')) {
     initialUrl = undefined;
@@ -253,6 +254,13 @@ export async function generateCompleteLaudoPdfBytes(exam: Exam, report: Report):
       }
     } catch (e) {
       console.warn('Aviso ao buscar arquivo de traçado do exame no IndexedDB:', e);
+    }
+  }
+  if (!initialUrl) {
+    try {
+      initialUrl = (await fetchExamFileFromSupabase(exam.id, exam.fileName, exam.fileType)) || undefined;
+    } catch (e) {
+      console.warn('Aviso ao buscar arquivo de traçado do exame no Supabase:', e);
     }
   }
 
@@ -327,7 +335,7 @@ export async function downloadCompleteLaudoPdf(
   const cleanPatientName = exam.patient.name
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9_\-]/g, '_');
+    .replace(/[^a-zA-Z0-9_-]/g, '_');
   const defaultFilename = customFilename || `AM_Laudo_${cleanPatientName}_${exam.protocolNumber}.pdf`;
 
   // 1. Tenta utilizar a API nativa do navegador para abrir a janela "Salvar Como..." (escolher pasta)

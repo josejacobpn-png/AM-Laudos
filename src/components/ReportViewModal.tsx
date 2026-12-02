@@ -11,8 +11,8 @@ import {
 } from 'lucide-react';
 import type { Exam } from '../types';
 import { formatDateTimeBR, formatDoctorDisplayName, formatDoctorSpecialtyTitle } from '../utils/cryptoSim';
-import { generateLaudoPdf, downloadCompleteLaudoPdf } from '../utils/pdfGenerator';
-import { getExamFile, dataUrlToBlobUrl } from '../utils/fileStorage';
+import { dataUrlToBlobUrl } from '../utils/fileStorage';
+import { fetchExamFileFromSupabase } from '../services/examService';
 import logoImg from '../assets/logo-amlaudos.jpg';
 
 interface ReportViewModalProps {
@@ -34,6 +34,7 @@ export const ReportViewModal: React.FC<ReportViewModalProps> = ({
 
   useEffect(() => {
     if (!exam) return;
+    let cancelled = false;
 
     const rawUrl = exam.fileDataUrl || exam.fileUrl;
     if (rawUrl && !rawUrl.includes('laudos.amlaudos.com.br')) {
@@ -46,18 +47,23 @@ export const ReportViewModal: React.FC<ReportViewModalProps> = ({
       return;
     }
 
-    getExamFile(exam.id, exam.fileName).then(stored => {
-      if (stored?.dataUrl && !stored.dataUrl.includes('laudos.amlaudos.com.br')) {
-        setExamFileUrl(stored.dataUrl);
+    fetchExamFileFromSupabase(exam.id, exam.fileName, exam.fileType).then(url => {
+      if (cancelled) return;
+      if (url && !url.includes('laudos.amlaudos.com.br')) {
+        setExamFileUrl(url);
         setIsExamImage(
           exam.fileType === 'IMAGE' || 
           Boolean(exam.fileName?.match(/\.(png|jpe?g|webp|bmp|gif)$/i)) || 
-          stored.dataUrl.startsWith('data:image/')
+          url.startsWith('data:image/')
         );
       } else {
         setExamFileUrl(null);
       }
     });
+
+    return () => {
+      cancelled = true;
+    };
   }, [exam]);
 
   useEffect(() => {
@@ -91,12 +97,14 @@ export const ReportViewModal: React.FC<ReportViewModalProps> = ({
   const handleDownloadPdf = async () => {
     setIsDownloading(true);
     try {
+      const { downloadCompleteLaudoPdf } = await import('../utils/pdfGenerator');
       await downloadCompleteLaudoPdf(exam, report);
     } catch (err: any) {
       if (err && (err.name === 'AbortError' || err.code === 20)) {
         return;
       }
       console.warn('Fallback para download padrão jsPDF:', err);
+      const { generateLaudoPdf } = await import('../utils/pdfGenerator');
       const doc = generateLaudoPdf(exam, report);
       doc.save(`AM_Laudo_${exam.patient.name.replace(/\s+/g, '_')}_${exam.protocolNumber}.pdf`);
     } finally {

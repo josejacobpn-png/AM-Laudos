@@ -11,7 +11,6 @@ import { AdminDashboard } from './components/AdminPortal/AdminDashboard';
 import { ReportEditor } from './components/Editor/ReportEditor';
 import { ExamUploadModal } from './components/ClinicPortal/ExamUploadModal';
 import { ReportViewModal } from './components/ReportViewModal';
-import { generateLaudoPdf, downloadCompleteLaudoPdf } from './utils/pdfGenerator';
 import { formatDoctorDisplayName } from './utils/cryptoSim';
 import { supabase, isSupabaseConfigured } from './services/supabase';
 import { fetchExamsFromSupabase, saveExamToSupabase, saveReportToSupabase } from './services/examService';
@@ -60,14 +59,21 @@ function MainAppContent() {
   });
 
   const [exams, setExams] = useState<Exam[]>(() => {
-    // Purga automática dos exames de teste da versão de desenvolvimento
-    localStorage.removeItem('am_laudos_exams_v1');
-    localStorage.removeItem('am_laudos_exams_v2');
-    localStorage.removeItem('am_laudos_exams_v3');
-    try {
-      indexedDB.deleteDatabase('am_laudos_files_db');
-    } catch (e) {
-      console.warn(e);
+    // Purga única de dados de teste de versões legadas sem destruir o cache IndexedDB em uso
+    const hasLegacyExams = Boolean(
+      localStorage.getItem('am_laudos_exams_v1') ||
+      localStorage.getItem('am_laudos_exams_v2') ||
+      localStorage.getItem('am_laudos_exams_v3')
+    );
+    if (hasLegacyExams) {
+      localStorage.removeItem('am_laudos_exams_v1');
+      localStorage.removeItem('am_laudos_exams_v2');
+      localStorage.removeItem('am_laudos_exams_v3');
+      try {
+        indexedDB.deleteDatabase('am_laudos_files_db');
+      } catch (e) {
+        console.warn(e);
+      }
     }
     const saved = localStorage.getItem('am_laudos_exams_v4');
     if (saved) {
@@ -99,13 +105,13 @@ function MainAppContent() {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [initialUploadFiles, setInitialUploadFiles] = useState<File[]>([]);
 
-  // Sincronizar exames no localStorage (remove fileDataUrl para nunca exceder cota do localStorage)
+  // Sincronizar metadados leves de exames no localStorage (nunca grava PDF/Base64 para não estourar cota de 5MB)
   useEffect(() => {
     try {
-      const sanitizedExams = exams.map(e => {
-        const { fileDataUrl, ...rest } = e;
-        return rest;
-      });
+      const sanitizedExams = exams.map(({ fileDataUrl: _ignoredDataUrl, fileUrl, ...rest }) => ({
+        ...rest,
+        fileUrl: fileUrl && !fileUrl.startsWith('data:') ? fileUrl : undefined
+      }));
       localStorage.setItem('am_laudos_exams_v4', JSON.stringify(sanitizedExams));
     } catch (e) {
       console.warn('Aviso ao sincronizar exames no localStorage:', e);
@@ -122,9 +128,9 @@ function MainAppContent() {
     localStorage.setItem('am_laudos_doctors_v2', JSON.stringify(doctors));
   }, [doctors]);
 
-  // Carregar dados reais do Supabase ao iniciar
+  // Carregar dados reais do Supabase apenas após autenticação (economiza requisições no plano Free)
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
+    if (!isAuthenticated || !isSupabaseConfigured || !supabase) return;
 
     // Carregar clínicas do banco (apenas colunas necessárias para economizar banda do Supabase)
     supabase
@@ -198,49 +204,67 @@ function MainAppContent() {
       });
   }, [isAuthenticated]);
 
-  // Carregar e sincronizar exames em tempo real do Supabase
+  // Carregar e sincronizar metadados de exames do Supabase (otimizado para plano Free)
   const loadExams = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) return;
     try {
-      const remoteExams = await fetchExamsFromSupabase();
+      const clinicFilter = role === 'TECNICO_CLINICA' ? currentUser?.clinicId : undefined;
+      const remoteExams = await fetchExamsFromSupabase(clinicFilter);
       if (remoteExams !== null) {
         setExams(remoteExams);
       }
     } catch (err) {
       console.warn('Aviso ao sincronizar exames remotos:', err);
     }
-  }, []);
+  }, [role, currentUser?.clinicId]);
 
-  // Polling e sincronização em tempo real (permite que outros computadores vejam novos exames e laudos a cada 8s)
+  // Sincronização em tempo real (WebSocket Realtime com debounce + polling leve de 45s pausado em segundo plano)
   useEffect(() => {
     if (!isAuthenticated) return;
 
     loadExams();
 
-    const interval = setInterval(() => {
-      loadExams();
-    }, 8000);
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleReload = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        loadExams();
+      }, 1500);
+    };
 
-    // Canal Realtime do Supabase para atualização instantânea
+    // Polling de segurança apenas quando a aba está visível (economiza >80% de requisições no Supabase Free)
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        loadExams();
+      }
+    }, 45000);
+
+    // Atualiza imediatamente ao retornar para a aba
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        loadExams();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Canal Realtime do Supabase para atualização instantânea sem polling agressivo
     let channel: any = null;
     if (isSupabaseConfigured && supabase) {
       try {
         channel = supabase
           .channel('exames-realtime-channel')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'exames' }, () => {
-            loadExams();
-          })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'laudos' }, () => {
-            loadExams();
-          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'exames' }, scheduleReload)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'laudos' }, scheduleReload)
           .subscribe();
-      } catch (e) {
+      } catch {
         console.warn('Realtime fallback ativo');
       }
     }
 
     return () => {
       clearInterval(interval);
+      if (debounceTimer) clearTimeout(debounceTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (channel && supabase) {
         supabase.removeChannel(channel);
       }
@@ -374,9 +398,10 @@ function MainAppContent() {
       .catch(err => console.warn('Erro ao salvar laudo na nuvem:', err));
   };
 
-  // Download do PDF oficial completo com o traçado original do exame
+  // Download do PDF oficial completo com o traçado original do exame (carregamento dinâmico sob demanda)
   const handleDownloadPdf = async (exam: Exam) => {
     if (!exam.report) return;
+    const { downloadCompleteLaudoPdf, generateLaudoPdf } = await import('./utils/pdfGenerator');
     try {
       await downloadCompleteLaudoPdf(exam, exam.report);
     } catch (err: any) {

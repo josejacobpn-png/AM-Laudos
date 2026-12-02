@@ -12,7 +12,8 @@ import {
   UploadCloud
 } from 'lucide-react';
 import type { Exam } from '../../types';
-import { getExamFile, dataUrlToBlobUrl, fileToDataUrl, saveExamFile } from '../../utils/fileStorage';
+import { dataUrlToBlobUrl, fileToDataUrl, saveExamFile } from '../../utils/fileStorage';
+import { fetchExamFileFromSupabase } from '../../services/examService';
 
 interface EcgViewerProps {
   exam: Exam;
@@ -35,8 +36,9 @@ export const EcgViewer: React.FC<EcgViewerProps> = ({ exam }) => {
   // Ref para seleção manual de arquivo direto no visualizador
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Recuperar arquivo do IndexedDB caso não esteja em memória
+  // Recuperar arquivo do cache local (IndexedDB) ou sob demanda do Supabase
   useEffect(() => {
+    let cancelled = false;
     const rawUrl = exam.fileDataUrl || exam.fileUrl;
     if (rawUrl && !rawUrl.includes('laudos.amlaudos.com.br')) {
       setFileContent(rawUrl);
@@ -44,21 +46,27 @@ export const EcgViewer: React.FC<EcgViewerProps> = ({ exam }) => {
     }
 
     setIsLoadingFile(true);
-    getExamFile(exam.id, exam.fileName)
-      .then(stored => {
-        if (stored?.dataUrl && !stored.dataUrl.includes('laudos.amlaudos.com.br')) {
-          setFileContent(stored.dataUrl);
-        } else {
-          setFileContent(null);
+    fetchExamFileFromSupabase(exam.id, exam.fileName, exam.fileType)
+      .then(url => {
+        if (!cancelled) {
+          setFileContent(url || null);
         }
       })
       .catch(() => {
-        setFileContent(null);
+        if (!cancelled) {
+          setFileContent(null);
+        }
       })
       .finally(() => {
-        setIsLoadingFile(false);
+        if (!cancelled) {
+          setIsLoadingFile(false);
+        }
       });
-  }, [exam.id, exam.fileName, exam.fileDataUrl, exam.fileUrl]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [exam.id, exam.fileName, exam.fileType, exam.fileDataUrl, exam.fileUrl]);
 
   // Converter dataUrl em blobUrl para compatibilidade nativa com o leitor de PDF do navegador
   useEffect(() => {
