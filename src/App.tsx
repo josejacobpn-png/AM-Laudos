@@ -357,7 +357,11 @@ function MainAppContent() {
     });
 
     setExams(updated);
-    const completedExam = updated.find(e => e.id === examId);
+    const completedExam =
+      updated.find(e => e.id === examId) ||
+      (selectedExamToReport && selectedExamToReport.id === examId
+        ? { ...selectedExamToReport, status: 'LAUDADO' as const, report, remainingMinutes: 0 }
+        : undefined);
     setSelectedExamToReport(null);
 
     if (completedExam) {
@@ -365,7 +369,7 @@ function MainAppContent() {
     }
 
     // Salvar laudo e assinatura no Supabase para que a clínica em outro computador veja imediatamente
-    saveReportToSupabase(examId, report)
+    saveReportToSupabase(examId, report, currentUser?.id)
       .then(() => loadExams())
       .catch(err => console.warn('Erro ao salvar laudo na nuvem:', err));
   };

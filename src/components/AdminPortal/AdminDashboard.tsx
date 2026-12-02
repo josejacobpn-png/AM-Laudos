@@ -445,7 +445,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               });
               if (signInData?.user?.id) {
                 existingUserId = signInData.user.id;
-                await authClient.auth.signOut();
+                await authClient.auth.signOut({ scope: 'local' });
               }
             } catch {
               // Segue para verificação pelo CRM
@@ -497,7 +497,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             });
             if (signInData?.user?.id) {
               existingUserId = signInData.user.id;
-              await authClient.auth.signOut();
+              await authClient.auth.signOut({ scope: 'local' });
             }
           } catch {
             // Segue para verificação por CRM
@@ -556,7 +556,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               if (!insertErr) {
                 savedPerfil = true;
               }
-              await authClient.auth.signOut();
+              await authClient.auth.signOut({ scope: 'local' });
             }
           } catch (e) {
             console.warn('Erro ao autenticar cliente isolado para upsert:', e);

@@ -86,8 +86,8 @@ export const DigitalSignatureModal: React.FC<DigitalSignatureModalProps> = ({
           return;
         }
 
-        // Encerrar a sessão do cliente isolado para não deixar conexões abertas
-        await authClient.auth.signOut();
+        // Encerrar APENAS a sessão local do cliente isolado (nunca usar scope: 'global' para não derrubar a sessão ativa do médico)
+        await authClient.auth.signOut({ scope: 'local' });
       } catch (err) {
         console.warn('Aviso na validação de credencial de assinatura:', err);
       }

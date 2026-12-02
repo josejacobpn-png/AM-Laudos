@@ -251,21 +251,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Blindagem estrita de aba de login selecionada vs papel real do usuário
           if (selectedRole && !isMasterAdmin) {
             if (selectedRole === 'MEDICO_LAUDISTA' && finalRole === 'TECNICO_CLINICA') {
-              await supabase.auth.signOut();
+              await supabase.auth.signOut({ scope: 'local' });
               return {
                 success: false,
                 error: 'Acesso negado: Esta conta pertence a uma Clínica/Posto e não tem permissão para acessar a Central de Laudos. Selecione a aba "Clínica / Posto".'
               };
             }
             if (selectedRole === 'TECNICO_CLINICA' && finalRole === 'MEDICO_LAUDISTA') {
-              await supabase.auth.signOut();
+              await supabase.auth.signOut({ scope: 'local' });
               return {
                 success: false,
                 error: 'Acesso negado: Esta conta pertence a um Médico Laudista e não tem permissão para acessar o Portal das Clínicas. Selecione a aba "Médico Laudista".'
               };
             }
             if (selectedRole === 'ADMIN' && finalRole !== 'ADMIN') {
-              await supabase.auth.signOut();
+              await supabase.auth.signOut({ scope: 'local' });
               return {
                 success: false,
                 error: 'Acesso negado: Esta conta não possui privilégios de Administrador. Selecione a aba correspondente ao seu perfil de acesso.'
@@ -388,7 +388,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     if (isSupabaseConfigured && supabase) {
       try {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
       } catch (e) {
         console.error('Erro ao deslogar do Supabase:', e);
       }

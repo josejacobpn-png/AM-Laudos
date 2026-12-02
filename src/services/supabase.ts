@@ -21,6 +21,7 @@ export const supabase = isSupabaseConfigured
 export const createIsolatedAuthClient = () => {
   return createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
+      storageKey: `sb-isolated-auth-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       persistSession: false,
       autoRefreshToken: false,
       detectSessionInUrl: false

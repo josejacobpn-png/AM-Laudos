@@ -29,6 +29,7 @@ export const ReportViewModal: React.FC<ReportViewModalProps> = ({
   const [copiedHash, setCopiedHash] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [examFileUrl, setExamFileUrl] = useState<string | null>(null);
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const [isExamImage, setIsExamImage] = useState<boolean>(false);
 
   useEffect(() => {
@@ -58,6 +59,29 @@ export const ReportViewModal: React.FC<ReportViewModalProps> = ({
       }
     });
   }, [exam]);
+
+  useEffect(() => {
+    if (!examFileUrl || isExamImage) {
+      setPdfBlobUrl(null);
+      return;
+    }
+    if (!examFileUrl.startsWith('data:')) {
+      setPdfBlobUrl(examFileUrl);
+      return;
+    }
+    try {
+      const converted = dataUrlToBlobUrl(examFileUrl);
+      setPdfBlobUrl(converted);
+      return () => {
+        if (converted.startsWith('blob:')) {
+          URL.revokeObjectURL(converted);
+        }
+      };
+    } catch (e) {
+      console.warn('Erro ao converter PDF para blobUrl:', e);
+      setPdfBlobUrl(null);
+    }
+  }, [examFileUrl, isExamImage]);
 
   if (!isOpen || !exam || !exam.report) return null;
 
@@ -312,9 +336,9 @@ export const ReportViewModal: React.FC<ReportViewModalProps> = ({
                   alt={`Traçado do Exame ${exam.fileName}`} 
                   style={{ maxWidth: '100%', maxHeight: '720px', objectFit: 'contain' }}
                 />
-              ) : examFileUrl ? (
+              ) : pdfBlobUrl ? (
                 <iframe
-                  src={examFileUrl.startsWith('data:') ? dataUrlToBlobUrl(examFileUrl) : examFileUrl}
+                  src={pdfBlobUrl}
                   title="Traçado do Exame em PDF"
                   style={{ width: '100%', height: '720px', border: 'none' }}
                 />
