@@ -14,13 +14,15 @@ import {
   RefreshCw,
   KeyRound,
   Eye,
-  EyeOff
+  EyeOff,
+  UserCog
 } from 'lucide-react';
 import type { Clinic, Exam, UserProfile } from '../../types';
 import { DEMO_USERS } from '../../data/mockUsers';
 import { formatDateTimeBR, formatDoctorDisplayName } from '../../utils/cryptoSim';
 import { supabase, isSupabaseConfigured, createIsolatedAuthClient } from '../../services/supabase';
 import { useAuth } from '../../context/AuthContext';
+import { AdminsTab } from './AdminsTab';
 
 export const BRAZILIAN_UFS = [
   { sigla: 'AC', nome: 'Acre (AC)' },
@@ -81,7 +83,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const { role } = useAuth();
   const isAdminUser = role === 'ADMIN';
-  const [activeTab, setActiveTab] = useState<'clinicas' | 'medicos' | 'auditoria' | 'exames_geral'>('clinicas');
+  const [activeTab, setActiveTab] = useState<'clinicas' | 'medicos' | 'admins' | 'auditoria' | 'exames_geral'>('clinicas');
+  const [adminsCount, setAdminsCount] = useState<number | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isNewClinicModalOpen, setIsNewClinicModalOpen] = useState(false);
 
@@ -1022,6 +1025,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </button>
 
         <button
+          className={`admin-tab-btn ${activeTab === 'admins' ? 'active' : ''}`}
+          onClick={() => setActiveTab('admins')}
+        >
+          <UserCog size={17} />
+          <span>Administradores{adminsCount !== null ? ` (${adminsCount})` : ''}</span>
+        </button>
+
+        <button
           className={`admin-tab-btn ${activeTab === 'exames_geral' ? 'active' : ''}`}
           onClick={() => setActiveTab('exames_geral')}
         >
@@ -1318,7 +1329,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* Aba 3: Monitor Global de Exames */}
+      {/* Aba 3: Administradores do Sistema */}
+      {activeTab === 'admins' && (
+        <AdminsTab onCountChange={setAdminsCount} />
+      )}
+
+      {/* Aba 4: Monitor Global de Exames */}
       {activeTab === 'exames_geral' && (
         <div className="table-card animate-fade-in">
           <div className="table-header-toolbar">

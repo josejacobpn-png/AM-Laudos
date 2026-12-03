@@ -51,6 +51,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .eq('id', session.user.id)
           .maybeSingle();
 
+        const isAdminAccount = isMasterAdmin || profile?.tipo === 'ADMIN';
+
         // 2. Verificar correspondência com médicos salvos no storage
         const savedDoctors: UserProfile[] = (() => {
           try {
@@ -101,7 +103,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
 
         let finalRole: UserRole = 'TECNICO_CLINICA';
-        if (isMasterAdmin) {
+        if (isAdminAccount) {
           finalRole = 'ADMIN';
         } else if (isDoctorAccount && !isClinicAccount) {
           finalRole = 'MEDICO_LAUDISTA';
@@ -188,6 +190,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             .eq('id', data.user.id)
             .maybeSingle();
 
+          const isAdminAccount = isMasterAdmin || profile?.tipo === 'ADMIN';
+
           const savedDoctors: UserProfile[] = (() => {
             try {
               return [
@@ -236,7 +240,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
 
           let finalRole: UserRole = 'TECNICO_CLINICA';
-          if (isMasterAdmin) {
+          if (isAdminAccount) {
             finalRole = 'ADMIN';
           } else if (isDoctorAccount && !isClinicAccount) {
             finalRole = 'MEDICO_LAUDISTA';
@@ -249,7 +253,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
 
           // Blindagem estrita de aba de login selecionada vs papel real do usuário
-          if (selectedRole && !isMasterAdmin) {
+          if (selectedRole && !isAdminAccount) {
             if (selectedRole === 'MEDICO_LAUDISTA' && finalRole === 'TECNICO_CLINICA') {
               await supabase.auth.signOut({ scope: 'local' });
               return {
