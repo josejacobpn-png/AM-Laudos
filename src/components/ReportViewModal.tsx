@@ -242,13 +242,13 @@ export const ReportViewModal: React.FC<ReportViewModalProps> = ({
             {/* 5. Descrição dos Achados */}
             <div className="sheet-section">
               <h4>DESCRIÇÃO DOS ACHADOS ELETROCARDIOGRÁFICOS:</h4>
-              <p className="findings-paragraph">{report.findings}</p>
+              <p className="findings-paragraph" style={{ whiteSpace: 'pre-line' }}>{report.findings}</p>
             </div>
 
             {/* 6. Conclusão Diagnóstica */}
             <div className="sheet-conclusion-box">
               <h4>CONCLUSÃO / PARECER DIAGNÓSTICO:</h4>
-              <p className="conclusion-paragraph">{report.conclusion}</p>
+              <p className="conclusion-paragraph" style={{ whiteSpace: 'pre-line' }}>{report.conclusion}</p>
             </div>
 
             {/* 7. Bloco de Assinatura do Laudo */}

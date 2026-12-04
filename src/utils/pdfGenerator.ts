@@ -155,18 +155,31 @@ export function generateLaudoPdf(exam: Exam, report: Report): jsPDF {
   y += 5;
 
   doc.setFont('helvetica', 'normal');
+  const rawFindings = report.findings || '';
   doc.setFontSize(9.5);
-  const splitFindings = doc.splitTextToSize(report.findings, pageWidth - (margin * 2));
+  let splitFindings = doc.splitTextToSize(rawFindings, pageWidth - (margin * 2));
+  const isLongFindings = splitFindings.length > 14;
+  if (isLongFindings) {
+    doc.setFontSize(8.5);
+    splitFindings = doc.splitTextToSize(rawFindings, pageWidth - (margin * 2));
+  }
+  const findingsLineHeight = isLongFindings ? 4.2 : 5;
   doc.text(splitFindings, margin, y);
-  y += (splitFindings.length * 5) + 6;
+  y += (splitFindings.length * findingsLineHeight) + 6;
 
   // 6. Conclusão Diagnóstica (Destaque visual)
   doc.setFillColor(240, 253, 250); // Mint/teal light
   doc.setDrawColor(13, 148, 136); // Teal border
   doc.setLineWidth(0.4);
   
-  const conclusionLines = doc.splitTextToSize(report.conclusion, pageWidth - (margin * 2) - 8);
+  const conclusionLines = doc.splitTextToSize(report.conclusion || '', pageWidth - (margin * 2) - 8);
   const conclusionHeight = (conclusionLines.length * 5.2) + 12;
+
+  // Evita sobreposição com o rodapé caso haja 5 descrições muito extensas
+  if (y + conclusionHeight + 48 > pageHeight) {
+    doc.addPage();
+    y = 20;
+  }
 
   doc.roundedRect(margin, y, pageWidth - (margin * 2), conclusionHeight, 1.5, 1.5, 'FD');
 

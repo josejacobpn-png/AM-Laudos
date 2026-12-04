@@ -34,30 +34,91 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({
   const [qrsDuration, setQrsDuration] = useState(exam.report?.qrsDuration || '');
   const [qtcInterval, setQtcInterval] = useState(exam.report?.qtcInterval || '');
   const [qrsAxis, setQrsAxis] = useState(exam.report?.qrsAxis || '');
-  const [findings, setFindings] = useState(exam.report?.findings || '');
-  const [conclusion, setConclusion] = useState(exam.report?.conclusion || '');
-  const [selectedTemplateCode, setSelectedTemplateCode] = useState<string>('');
-  const [templateSearchTerm, setTemplateSearchTerm] = useState<string>('');
 
-  const handleSelectTemplate = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const code = e.target.value;
-    setSelectedTemplateCode(code);
+  // 5 campos independentes de Descrição dos Achados Eletrocardiográficos
+  const FINDINGS_SLOTS = 5;
+  const [findingsList, setFindingsList] = useState<string[]>(() => {
+    const slots = Array(FINDINGS_SLOTS).fill('');
+    if (exam.report?.findings) {
+      const parts = exam.report.findings.split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
+      parts.slice(0, FINDINGS_SLOTS).forEach((part, idx) => {
+        slots[idx] = part;
+      });
+      if (parts.length > FINDINGS_SLOTS) {
+        slots[FINDINGS_SLOTS - 1] = [slots[FINDINGS_SLOTS - 1], ...parts.slice(FINDINGS_SLOTS)].join('\n\n');
+      }
+    }
+    return slots;
+  });
+  const [selectedTemplateCodes, setSelectedTemplateCodes] = useState<string[]>(() => Array(FINDINGS_SLOTS).fill(''));
+  const [templateSearchTerms, setTemplateSearchTerms] = useState<string[]>(() => Array(FINDINGS_SLOTS).fill(''));
+
+  // Conclusão inicia sempre em branco para preenchimento livre a critério do médico laudista
+  const [conclusion, setConclusion] = useState(exam.report?.conclusion || '');
+
+  // Combina apenas os campos de achados preenchidos para o laudo final
+  const combinedFindings = findingsList
+    .map(item => item.trim())
+    .filter(Boolean)
+    .join('\n\n');
+
+  const handleSelectTemplateForSlot = (slotIndex: number, code: string) => {
+    setSelectedTemplateCodes(prev => {
+      const next = [...prev];
+      next[slotIndex] = code;
+      return next;
+    });
+
     if (!code) return;
     const tmpl = ECG_TEMPLATES.find(t => t.code === code);
     if (tmpl) {
-      setFindings(tmpl.description);
-      setConclusion(tmpl.conclusion);
+      setFindingsList(prev => {
+        const next = [...prev];
+        next[slotIndex] = tmpl.description;
+        return next;
+      });
     }
   };
 
-  const filteredTemplates = templateSearchTerm.trim()
-    ? ECG_TEMPLATES.filter(t => 
-        t.code.includes(templateSearchTerm.trim()) ||
-        t.title.toLowerCase().includes(templateSearchTerm.toLowerCase()) ||
-        t.description.toLowerCase().includes(templateSearchTerm.toLowerCase()) ||
-        t.conclusion.toLowerCase().includes(templateSearchTerm.toLowerCase())
-      )
-    : ECG_TEMPLATES;
+  const handleFindingChange = (slotIndex: number, value: string) => {
+    setFindingsList(prev => {
+      const next = [...prev];
+      next[slotIndex] = value;
+      return next;
+    });
+  };
+
+  const handleSearchTermChange = (slotIndex: number, value: string) => {
+    setTemplateSearchTerms(prev => {
+      const next = [...prev];
+      next[slotIndex] = value;
+      return next;
+    });
+  };
+
+  const handleClearSlot = (slotIndex: number) => {
+    setFindingsList(prev => {
+      const next = [...prev];
+      next[slotIndex] = '';
+      return next;
+    });
+    setSelectedTemplateCodes(prev => {
+      const next = [...prev];
+      next[slotIndex] = '';
+      return next;
+    });
+  };
+
+  const getFilteredTemplates = (term: string) => {
+    const q = term.trim().toLowerCase();
+    if (!q) return ECG_TEMPLATES;
+    return ECG_TEMPLATES.filter(t =>
+      t.code.includes(q) ||
+      t.title.toLowerCase().includes(q) ||
+      t.description.toLowerCase().includes(q) ||
+      t.conclusion.toLowerCase().includes(q)
+    );
+  };
 
   const { currentUser } = useAuth();
 
@@ -101,7 +162,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({
       qrsDuration,
       qtcInterval,
       qrsAxis,
-      findings,
+      findings: combinedFindings,
       conclusion,
       signature,
       createdAt: new Date().toISOString()
@@ -123,7 +184,7 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({
     qrsDuration,
     qtcInterval,
     qrsAxis,
-    findings,
+    findings: combinedFindings,
     conclusion
   };
 
@@ -286,70 +347,123 @@ export const ReportEditor: React.FC<ReportEditorProps> = ({
               </div>
             </div>
 
-            {/* Descrição Detalhada dos Achados com Lista de Modelos Prontos */}
-            <div className="form-group">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <label style={{ margin: 0, fontWeight: 700, fontSize: '0.88rem' }}>
-                  Descrição dos Achados Eletrocardiográficos
-                </label>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--primary)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                    <ListFilter size={14} />
-                    <span>Descrições Prontas:</span>
-                  </span>
-
-                  <input
-                    type="text"
-                    placeholder="Filtrar por nº ou nome..."
-                    value={templateSearchTerm}
-                    onChange={(e) => setTemplateSearchTerm(e.target.value)}
+            {/* 5 Campos Independentes de Descrição dos Achados Eletrocardiográficos */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              {findingsList.map((findingText, idx) => {
+                const slotTemplates = getFilteredTemplates(templateSearchTerms[idx]);
+                return (
+                  <div
+                    key={idx}
+                    className="form-group"
                     style={{
-                      padding: '0.35rem 0.55rem',
-                      fontSize: '0.78rem',
-                      borderRadius: 'var(--radius-sm)',
-                      border: '1px solid var(--border-hover, #cbd5e1)',
-                      width: '145px',
-                      backgroundColor: 'var(--bg-app, #f8fafc)'
+                      marginBottom: 0,
+                      padding: '0.75rem',
+                      borderRadius: '8px',
+                      border: '1px solid #e2e8f0',
+                      backgroundColor: '#fafcff'
                     }}
-                    title="Digite um número ou palavra-chave para filtrar a lista"
-                  />
-
-                  <select
-                    value={selectedTemplateCode}
-                    onChange={handleSelectTemplate}
-                    className="form-control"
-                    style={{
-                      width: 'auto',
-                      maxWidth: '320px',
-                      padding: '0.35rem 0.55rem',
-                      fontSize: '0.8rem',
-                      fontWeight: 600,
-                      borderRadius: 'var(--radius-sm)',
-                      cursor: 'pointer',
-                      border: '1.5px solid #0284c7',
-                      backgroundColor: '#f0f9ff',
-                      color: '#0369a1'
-                    }}
-                    title="Escolha um modelo de laudo predefinido para preencher automaticamente"
                   >
-                    <option value="">-- Selecione uma Descrição Pronta ({filteredTemplates.length}) --</option>
-                    {filteredTemplates.map(t => (
-                      <option key={t.code} value={t.code}>
-                        {t.code}. {t.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', flexWrap: 'wrap', gap: '0.45rem' }}>
+                      <label style={{ margin: 0, fontWeight: 700, fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: '20px',
+                            height: '20px',
+                            borderRadius: '999px',
+                            backgroundColor: '#0284c7',
+                            color: '#ffffff',
+                            fontSize: '0.72rem',
+                            fontWeight: 700
+                          }}
+                        >
+                          {idx + 1}
+                        </span>
+                        <span>Descrição dos Achados Eletrocardiográficos {idx + 1}</span>
+                      </label>
 
-              <textarea
-                rows={4}
-                value={findings}
-                onChange={(e) => setFindings(e.target.value)}
-                className="form-control editor-textarea"
-                placeholder="Selecione uma descrição pronta acima ou redija livremente os achados eletrocardiográficos..."
-              />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--primary)', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                          <ListFilter size={13} />
+                          <span>Modelo:</span>
+                        </span>
+
+                        <input
+                          type="text"
+                          placeholder="Filtrar nº/nome..."
+                          value={templateSearchTerms[idx]}
+                          onChange={(e) => handleSearchTermChange(idx, e.target.value)}
+                          style={{
+                            padding: '0.3rem 0.5rem',
+                            fontSize: '0.76rem',
+                            borderRadius: 'var(--radius-sm)',
+                            border: '1px solid var(--border-hover, #cbd5e1)',
+                            width: '125px',
+                            backgroundColor: '#ffffff'
+                          }}
+                          title="Digite um número ou palavra-chave para filtrar as descrições prontas"
+                        />
+
+                        <select
+                          value={selectedTemplateCodes[idx]}
+                          onChange={(e) => handleSelectTemplateForSlot(idx, e.target.value)}
+                          className="form-control"
+                          style={{
+                            width: 'auto',
+                            maxWidth: '280px',
+                            padding: '0.3rem 0.5rem',
+                            fontSize: '0.78rem',
+                            fontWeight: 600,
+                            borderRadius: 'var(--radius-sm)',
+                            cursor: 'pointer',
+                            border: '1.5px solid #0284c7',
+                            backgroundColor: '#f0f9ff',
+                            color: '#0369a1'
+                          }}
+                          title={`Escolha a descrição pronta ${idx + 1}`}
+                        >
+                          <option value="">-- Descrição Pronta {idx + 1} ({slotTemplates.length}) --</option>
+                          {slotTemplates.map(t => (
+                            <option key={t.code} value={t.code}>
+                              {t.code}. {t.title}
+                            </option>
+                          ))}
+                        </select>
+
+                        {(findingText || selectedTemplateCodes[idx]) && (
+                          <button
+                            type="button"
+                            onClick={() => handleClearSlot(idx)}
+                            style={{
+                              padding: '0.25rem 0.5rem',
+                              fontSize: '0.72rem',
+                              fontWeight: 600,
+                              borderRadius: 'var(--radius-sm)',
+                              border: '1px solid #fecaca',
+                              backgroundColor: '#fef2f2',
+                              color: '#b91c1c',
+                              cursor: 'pointer'
+                            }}
+                            title="Limpar este campo de descrição"
+                          >
+                            Limpar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      value={findingText}
+                      onChange={(e) => handleFindingChange(idx, e.target.value)}
+                      className="form-control editor-textarea"
+                      placeholder={`Selecione a descrição pronta ${idx + 1} acima ou redija livremente os achados (opcional)...`}
+                    />
+                  </div>
+                );
+              })}
             </div>
 
             {/* Conclusão Diagnóstica */}
